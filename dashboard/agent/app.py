@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import os
 import re
+import json
+import fcntl
+import tempfile
 import ipaddress
 import secrets
 import shutil
@@ -22,6 +25,9 @@ CONFIG = PROJECT_DIR / "config" / "sysguard.conf"
 API_TOKEN = os.environ.get("SYSGUARD_API_TOKEN", "")
 SESSION_SECRET = os.environ.get("SYSGUARD_SESSION_SECRET", "")
 PAIRING_FILE = PROJECT_DIR / "logs" / ".agent-pairing.json"
+PAIRING_ATTEMPTS = {}
+PAIRING_MAX_ATTEMPTS = 5
+DASHBOARD_RESTART_ENABLED = False  # Explicitly opt-in only after a separate privilege design.
 ALLOWED_ORIGINS = {
     x.strip()
     for x in os.environ.get("SYSGUARD_ALLOWED_ORIGINS", "").split(",")
@@ -51,6 +57,7 @@ def read_config():
         "disk": 80,
         "backup_retention_days": 7,
         "services": ["ssh", "nginx"],
+        "version": "2.0.0",
     }
     if not CONFIG.is_file():
         return values
@@ -66,6 +73,10 @@ def read_config():
         match = re.search(rf"^\s*{source}\s*=\s*['\"]?(\d+)", raw, re.M)
         if match:
             values[target] = int(match.group(1))
+
+    version = re.search(r"^\s*VERSION\s*=\s*['\"]([^'\"]+)", raw, re.M)
+    if version:
+        values["version"] = version.group(1).strip()
 
     match = re.search(r"^\s*SERVICES\s*=\s*\((.*?)\)", raw, re.M | re.S)
     if match:
@@ -147,22 +158,35 @@ def pair_session():
     if not supplied or not PAIRING_FILE.is_file():
         return jsonify(error="No active pairing code. Generate one in your WSL terminal."), 401
 
+    client = request.remote_addr or "local"
+    now = time.time()
+    attempts = PAIRING_ATTEMPTS.get(client, [])
+    attempts = [stamp for stamp in attempts if now - stamp < 300]
+    if len(attempts) >= PAIRING_MAX_ATTEMPTS:
+        return jsonify(error="Too many pairing attempts. Wait five minutes and generate a new code."), 429
+
     try:
-        import json
-        record = json.loads(PAIRING_FILE.read_text())
-        expected = str(record.get("code", ""))
-        expires = float(record.get("expires_at", 0))
-    except (OSError, ValueError, TypeError):
+        PAIRING_FILE.parent.mkdir(parents=True, exist_ok=True)
+        lock_path = PAIRING_FILE.with_name(PAIRING_FILE.name + ".lock")
+        with lock_path.open("a+") as lock:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+            if not PAIRING_FILE.is_file():
+                return jsonify(error="No active pairing code. Generate one in your Linux terminal."), 401
+            record = json.loads(PAIRING_FILE.read_text())
+            expected = str(record.get("code", ""))
+            expires = float(record.get("expires_at", 0))
+            if now > expires:
+                PAIRING_FILE.unlink(missing_ok=True)
+                return jsonify(error="Pairing code expired. Generate a new one."), 401
+            if not expected or not secrets.compare_digest(supplied, expected):
+                attempts.append(now)
+                PAIRING_ATTEMPTS[client] = attempts
+                return jsonify(error="Incorrect pairing code."), 401
+            # Consume while holding the exclusive lock: concurrent requests cannot reuse it.
+            PAIRING_FILE.unlink(missing_ok=True)
+            PAIRING_ATTEMPTS.pop(client, None)
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
         return jsonify(error="Pairing code could not be read. Generate a new one."), 401
-
-    if time.time() > expires:
-        PAIRING_FILE.unlink(missing_ok=True)
-        return jsonify(error="Pairing code expired. Generate a new one."), 401
-
-    if not expected or not secrets.compare_digest(supplied, expected):
-        return jsonify(error="Incorrect pairing code."), 401
-
-    PAIRING_FILE.unlink(missing_ok=True)
     session.clear()
     session["sysguard_paired"] = True
     session.permanent = True
@@ -333,6 +357,13 @@ def tail_logs(limit=150):
         return []
 
 
+def safe_uptime():
+    try:
+        return float(Path("/proc/uptime").read_text().split()[0])
+    except (OSError, ValueError, IndexError):
+        return None
+
+
 def collect_resources():
     return {
         "timestamp": utc_now(),
@@ -340,10 +371,7 @@ def collect_resources():
         "memory": memory_percent(),
         "disk": disk_info(),
         "filesystems": filesystem_info(),
-        "uptime_seconds": (
-            float(Path("/proc/uptime").read_text().split()[0])
-            if Path("/proc/uptime").exists() else None
-        ),
+        "uptime_seconds": safe_uptime(),
     }
 
 
@@ -399,12 +427,12 @@ def collect_status():
         "operating_system": operating_system,
         "metrics": metrics,
         "thresholds": config,
-        "services": services,
+        "services": [{**item, "restart_allowed": False} for item in services],
         "backups": list_files(BACKUP_DIR, ["sysguard_backup_"]),
         "reports": list_files(REPORT_DIR, ["health_report_"]),
         "logs": tail_logs(),
         "warnings": warnings,
-        "project_version": "1.0",
+        "project_version": config["version"],
     }
 
 
@@ -454,7 +482,7 @@ def health():
     return jsonify(
         api="SysGuard API",
         status="ok",
-        authentication_configured=bool(API_TOKEN),
+        authentication_configured=bool(API_TOKEN or SESSION_SECRET),
         timestamp=utc_now(),
     )
 
@@ -534,10 +562,9 @@ def update_config():
     for key in allowed:
         if key not in payload:
             continue
-        try:
-            value = int(payload[key])
-        except (TypeError, ValueError):
-            return jsonify(error=f"{key} must be an integer"), 400
+        value = payload[key]
+        if isinstance(value, bool) or not isinstance(value, int):
+            return jsonify(error=f"{key} must be an integer (not a decimal or string)"), 400
         minimum, maximum = (1, 365) if key == "backup_retention_days" else (10, 100)
         if not minimum <= value <= maximum:
             return jsonify(error=f"{key} must be between {minimum} and {maximum}"), 400
@@ -556,10 +583,14 @@ def update_config():
         if count != 1:
             return jsonify(error=f"Could not safely update {source_key}"), 500
 
-    temporary = CONFIG.with_suffix(".conf.tmp")
+    fd, temporary_name = tempfile.mkstemp(prefix=".sysguard-config-", dir=CONFIG.parent)
+    temporary = Path(temporary_name)
     try:
-        temporary.write_text(raw)
-        os.chmod(temporary, CONFIG.stat().st_mode & 0o777)
+        os.fchmod(fd, CONFIG.stat().st_mode & 0o777)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(raw)
+            handle.flush()
+            os.fsync(handle.fileno())
         os.replace(temporary, CONFIG)
     finally:
         if temporary.exists():
@@ -605,6 +636,8 @@ def generate_report():
 @app.post("/api/actions/restart-service")
 @authorized
 def restart_service():
+    if not DASHBOARD_RESTART_ENABLED:
+        return jsonify(error="Dashboard service restart is disabled by default. Use the Linux CLI or systemctl on the host."), 403
     payload = request.get_json(silent=True) or {}
     name = payload.get("service", "")
     if name not in read_config()["services"]:

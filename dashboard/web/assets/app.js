@@ -2,7 +2,7 @@
 
 (() => {
   const $ = id => document.getElementById(id);
-  const tabs = ["overview","monitor","backup","report","config","tests"];
+  const tabs = ["overview","config","monitor","backup","report","tests"];
   const endpoints = {
     overview:"/api/status",
     monitor:"/api/resources",
@@ -167,7 +167,7 @@
       pill.className=`status-pill ${isActive(status)?"good":"bad"}`;
       pill.textContent=status.toUpperCase();
       actions.append(pill);
-      if(state.connected) {
+      if(state.connected && item.restart_allowed===true) {
         const restart=document.createElement("button");
         restart.className="text-button";
         restart.textContent="Restart";
@@ -188,14 +188,22 @@
       return;
     }
     const table=document.createElement("table");
-    table.innerHTML="<thead><tr><th>FILESYSTEM</th><th>MOUNT</th><th>TYPE</th><th>USED</th></tr></thead>";
+    table.innerHTML="<thead><tr><th>DEVICE</th><th>MOUNT POINT</th><th>FILESYSTEM</th><th>USED</th><th>AVAILABLE</th><th>TOTAL</th></tr></thead>";
     const body=document.createElement("tbody");
+    const size=value=>{
+      if(value===null||value===undefined||!Number.isFinite(Number(value))) return "—";
+      const units=["B","KB","MB","GB","TB"];let amount=Number(value),index=0;
+      while(amount>=1024&&index<units.length-1){amount/=1024;index++;}
+      return `${amount.toFixed(index===0?0:1)} ${units[index]}`;
+    };
     list.forEach(item=>{
       const tr=document.createElement("tr");
       [item.filesystem||item.device||item.source||"—",
        item.mountpoint||item.mount||"—",
        item.type||item.fstype||"—",
-       percent(item.used_percent??item.percent??item.used)].forEach(value=>{
+       percent(item.used_percent??item.percent??item.used),
+       size(item.free_bytes??item.available_bytes),
+       size(item.total_bytes)].forEach(value=>{
         const td=document.createElement("td");td.textContent=safeText(value);tr.append(td);
       });
       body.append(tr);
@@ -357,7 +365,7 @@
           $("test-results").innerHTML='<div class="empty">Connect to the local agent to run authenticated endpoint checks. Public hosting cannot execute Linux commands.</div>';
           setSource("tests-source","LOCAL AGENT REQUIRED");
         }
-        setStatus("Showing published snapshot · read-only");
+        setStatus("Showing demo snapshot · read-only");
         $("last-updated").textContent=`Snapshot: ${stamp(data.timestamp)}`;
       } catch(error) {
         setStatus("Unable to load public snapshot");
@@ -457,15 +465,20 @@
       navigate(state.tab);
     } catch(error) {
       state.apiUrl="";state.token="";state.connected=false;
-      setConnection(false,"Public snapshot");
+      setConnection(false,"Demo snapshot");
       toast(`Connection failed: ${error.message}`,true);
     }
   }
 
-  function disconnect() {
+  async function disconnect() {
+    const hadSession=state.connected && !state.token && state.apiUrl && /127\.0\.0\.1:8765|localhost:8765/.test(state.apiUrl);
+    if(hadSession) {
+      try { await request("/api/session/logout",{method:"POST",body:JSON.stringify({})}); }
+      catch(error) { console.warn("Local session logout could not be confirmed:",error.message); }
+    }
     state.apiUrl="";state.token="";state.connected=false;
     $("api-token").value="";
-    setConnection(false,"Public snapshot");
+    setConnection(false,"Demo snapshot");
     toast("Disconnected. Showing public snapshot.");
     navigate(state.tab);
   }
@@ -561,7 +574,7 @@
       disk:Number($("cfg-disk").value),
       backup_retention_days:Number($("cfg-retention").value)
     };
-    if(Object.values(values).some(v=>!Number.isFinite(v)||v<1)||values.cpu<10||values.cpu>100||values.memory<10||values.memory>100||values.disk<10||values.disk>100||values.backup_retention_days<1||values.backup_retention_days>365) {
+    if(Object.values(values).some(v=>!Number.isInteger(v)||!Number.isFinite(v)||v<1)||values.cpu<10||values.cpu>100||values.memory<10||values.memory>100||values.disk<10||values.disk>100||values.backup_retention_days<1||values.backup_retention_days>365) {
       return toast("Enter valid thresholds from 1–100 and retention from 1–365 days.",true);
     }
     if(!confirm("Save these values to the actual config/sysguard.conf file?")) return;

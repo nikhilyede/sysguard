@@ -56,7 +56,10 @@ agent_setup() {
 
     echo "========== SYSGUARD AGENT SETUP =========="
     echo "Project: $PROJECT_DIR"
-    echo "Linux user: $USER"
+    local install_user
+    install_user="$(id -un)"
+    if [[ "$EUID" -eq 0 ]]; then echo "ERROR: Run 'sysguard agent setup' as your normal Linux user, not root."; exit 1; fi
+    echo "Linux user: $install_user"
 
     if [[ ! -f "$PROJECT_DIR/dashboard/agent/app.py" ]]; then
         echo "ERROR: Dashboard backend not found."
@@ -80,7 +83,6 @@ agent_setup() {
         python3 -m venv "$VENV"
     fi
 
-    "$VENV/bin/python" -m pip install --upgrade pip
     "$VENV/bin/python" -m pip install -r "$PROJECT_DIR/dashboard/requirements.txt"
 
     touch "$ENV_FILE"
@@ -115,6 +117,7 @@ agent_setup() {
     chmod 600 "$ENV_FILE"
 
     UNIT_TMP="$(mktemp)"
+    trap 'rm -f -- "$UNIT_TMP"' RETURN
     cat > "$UNIT_TMP" <<UNIT
 [Unit]
 Description=SysGuard Dashboard API
@@ -122,7 +125,7 @@ After=network.target
 
 [Service]
 Type=simple
-User=$USER
+User=$install_user
 WorkingDirectory=$PROJECT_DIR/dashboard/agent
 EnvironmentFile=$ENV_FILE
 ExecStart=$VENV/bin/gunicorn --workers 2 --bind 127.0.0.1:8765 app:app
@@ -131,7 +134,6 @@ RestartSec=5
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
-ProtectHome=read-only
 ReadWritePaths=$PROJECT_DIR/config $PROJECT_DIR/logs $PROJECT_DIR/backups $PROJECT_DIR/reports
 
 [Install]
@@ -142,6 +144,7 @@ UNIT
     echo "Installing systemd service. Administrator permission is required."
     sudo install -m 0644 "$UNIT_TMP" "$UNIT_FILE"
     rm -f "$UNIT_TMP"
+    trap - RETURN
 
     sudo systemctl daemon-reload
     sudo systemctl enable "$SERVICE"
@@ -207,7 +210,7 @@ case "${1:-help}" in
         usage
         ;;
     version|-v|--version)
-        echo "SysGuard ${SYSGUARD_VERSION:-1.0}"
+        echo "SysGuard ${SYSGUARD_VERSION:-2.0.0}"
         ;;
     monitor)
         exec bash "$PROJECT_DIR/scripts/sysguard.sh"
