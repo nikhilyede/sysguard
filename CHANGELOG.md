@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.0 — Linux-first release candidate
+## 2.0.0 — Published 2026-11-29
 
 ### Dashboard usability update
 
@@ -12,7 +12,7 @@
 - Updated project, dashboard, and architecture documentation to describe the focused Linux operations scope.
 
 - Clarified the local-first architecture: the live dashboard runs on the user's Linux host.
-- Replaced the GitHub Pages deployment workflow with GitHub Actions CI validation.
+- Added a dedicated GitHub Actions CI workflow while retaining a separate GitHub Pages deployment workflow for the sanitized, read-only public dashboard demonstration.
 - Added automated regression tests for configuration parsing, public snapshot sanitization, and unauthenticated API behavior.
 - Standardized the project release version at 2.0.0 in the configuration and dashboard status response.
 - Corrected backup documentation and removed unused host-wide backup source settings that did not match actual behavior.
@@ -27,4 +27,4 @@
 - Removed developer-specific paths from the systemd example and corrected its home-directory sandboxing guidance.
 - Added regression tests for snapshot privacy, one-time pairing, authentication status, restart policy, and strict configuration input.
 
-This remains a release candidate until the full Flask API test suite and install/pair/dashboard end-to-end checks pass on the target WSL/Linux environment.
+Release verification: the automated regression suite passed, the local dashboard and API endpoints returned HTTP 200, and the public GitHub Pages demonstration was visually checked. These checks do not guarantee identical behavior on every Linux distribution or host configuration.

@@ -1,6 +1,6 @@
 # SysGuard Local Operations Dashboard
 
-The dashboard is an optional local interface for the SysGuard Linux host. It is served by the Flask/Gunicorn agent on `127.0.0.1:8765`; it is not a public GitHub Pages control panel.
+The operational dashboard is an optional local interface for the SysGuard Linux host. It is served by the Flask/Gunicorn agent on `127.0.0.1:8765`. A separate [public GitHub Pages demonstration](https://nikhilyede.github.io/sysguard/) shows the dashboard interface with sanitized sample status data; it is not connected to a live Linux agent or a public control panel.
 
 ## Start here
 
@@ -64,4 +64,4 @@ node --check dashboard/web/assets/app.js
 PYTHONPATH=dashboard/agent python -m unittest discover -s tests -v
 ```
 
-The GitHub Actions workflow runs these validations on pushes and pull requests.
+The GitHub Actions CI workflow runs these validations on pushes and pull requests. A separate Pages deployment workflow publishes the static website from `dashboard/web`; it does not publish or connect to the local Flask/Gunicorn agent.

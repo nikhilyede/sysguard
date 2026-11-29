@@ -1,6 +1,6 @@
 # SysGuard 2.0.0 — Installation and Onboarding
 
-This guide installs SysGuard on a Linux machine and runs its operational dashboard locally. GitHub is used for source hosting and CI; the live dashboard is not deployed to GitHub Pages.
+This guide installs SysGuard on a Linux machine and runs its operational dashboard locally. GitHub hosts the source and CI results, while GitHub Pages publishes a separate static, read-only dashboard demonstration using sanitized sample status data. The public website is not connected to your Linux agent.
 
 ## Requirements
 
@@ -131,9 +131,14 @@ mkdir -p /tmp/sysguard-restore-review
 tar -xzf backups/sysguard_backup_YYYY-MM-DD_HH-MM-SS.tar.gz -C /tmp/sysguard-restore-review
 ```
 
-## 9. GitHub Actions CI
+## 9. GitHub Actions and GitHub Pages
 
-GitHub Actions runs the CI workflow on pushes and pull requests to `main` or `master`. It validates Bash, Python, and JavaScript syntax, runs automated regression tests, and verifies required project files. Review the Actions tab in the GitHub repository for results.
+The repository includes two workflows:
+
+- **CI** (`.github/workflows/ci.yml`) validates Bash, Python, and JavaScript syntax, runs automated regression tests, and checks required project files.
+- **Pages deployment** (`.github/workflows/deploy-pages.yml`) publishes the static website in `dashboard/web` to GitHub Pages.
+
+The public website is a read-only demonstration backed by a sanitized status snapshot. It does not connect to your Linux machine or expose private metrics, logs, or operational controls. For live monitoring and authenticated operations, use your own locally installed agent.
 
 ## 10. Security checklist
 
