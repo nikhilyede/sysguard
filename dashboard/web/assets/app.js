@@ -257,7 +257,17 @@
 
   function renderBackups(data) {
     state.current.backups=data;
-    const files=arrayOf(data.files||data.backups);
+    const files=arrayOf(data.files||data.backups).slice().sort((a,b)=>{
+      const modified = file => {
+        const value = file.modified ?? file.mtime;
+        if (typeof value === "number") {
+          return value < 1e12 ? value * 1000 : value;
+        }
+        const parsed = Date.parse(value || "");
+        return Number.isFinite(parsed) ? parsed : 0;
+      };
+      return modified(b)-modified(a);
+    });
     setText("backup-count",files.length);
     setText("backup-retention",data.retention_days!==undefined?`${data.retention_days} days`:"—");
     setText("backup-directory",data.directory||"—");
