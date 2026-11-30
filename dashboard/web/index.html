@@ -18,7 +18,7 @@
       <span>SYSGUARD<small>LINUX OPERATIONS</small></span>
     </a>
     <div class="top-actions">
-      <span id="connection" class="connection"><i></i> Public snapshot</span>
+      <span id="connection" class="connection"><i></i> Demo snapshot</span>
       <button class="btn" id="theme" type="button">☼ Theme</button>
       <a class="btn primary" href="https://github.com/nikhilyede/sysguard" target="_blank" rel="noopener">GitHub ↗</a>
     </div>
@@ -37,11 +37,11 @@
 
   <nav class="tabs" role="tablist" aria-label="SysGuard sections">
     <button role="tab" data-tab="overview" aria-selected="true">Overview</button>
-    <button role="tab" data-tab="monitor" aria-selected="false">Monitor and Recovery</button>
+    <button role="tab" data-tab="config" aria-selected="false">Configuration & Usage</button>
+    <button role="tab" data-tab="monitor" aria-selected="false">Monitor & Run Scripts</button>
     <button role="tab" data-tab="backup" aria-selected="false">Backups</button>
     <button role="tab" data-tab="report" aria-selected="false">Health Report</button>
-    <button role="tab" data-tab="config" aria-selected="false">Config and Usage</button>
-    <button role="tab" data-tab="tests" aria-selected="false">Tests and Roadmap</button>
+    <button role="tab" data-tab="tests" aria-selected="false">Diagnostics</button>
   </nav>
 
   <div class="page-status">
@@ -103,7 +103,7 @@
     </div>
 
     <article class="card section-card">
-      <div class="card-heading"><div><h3>Filesystem inventory</h3><p>Mounted filesystems and current usage</p></div></div>
+      <div class="card-heading"><div><h3>Disk Usage & Storage</h3><p>See how much space each mounted drive uses and how much remains available. For example, / is Linux root and /mnt/c is the Windows C: drive inside WSL.</p></div></div>
       <div id="overview-filesystems" class="table-wrap"><div class="empty">Filesystem data will appear here.</div></div>
     </article>
 
@@ -118,7 +118,7 @@
   <section class="panel" id="panel-monitor" role="tabpanel" hidden>
     <div class="section-heading">
       <div><div class="eyebrow">MONITORING & RECOVERY</div><h2>System resources and services</h2>
-        <p class="sub">Fresh resource measurements and real service states from the Linux host.</p></div>
+        <p class="sub">Live CPU, memory, disk and service status, plus real SysGuard operations.</p></div>
       <span class="source-tag" id="monitor-source">Awaiting data</span>
     </div>
 
@@ -134,25 +134,25 @@
         <small id="monitor-disk-note">No measurement loaded</small></article>
     </div>
 
-    <div class="grid two section-gap">
-      <article class="card">
-        <div class="card-heading"><div><h3>Critical services</h3><p>Actual systemd state, not a simulation</p></div>
-          <button class="text-button" id="reload-services">↻ Inspect</button></div>
-        <div id="service-list" class="result-list"><div class="empty">Load service status to begin.</div></div>
-        <p class="note">Restart is an operational action and is only available after connecting to the authenticated local agent.</p>
-      </article>
-      <article class="card">
-        <div class="card-heading"><div><h3>Monitoring operation</h3><p>Run the actual scripts/sysguard.sh script</p></div></div>
-        <p class="body-copy">The monitoring script checks CPU, memory, disk usage and configured services. It may attempt to restart inactive services.</p>
+    <article class="card section-card">
+      <div class="card-heading"><div><h3>Critical services</h3><p>Actual systemd state, not a simulation</p></div>
+        <button class="text-button" id="reload-services">↻ Inspect</button></div>
+      <div id="service-list" class="result-list"><div class="empty">Load service status to begin.</div></div>
+      <p class="note">Restart is an operational action and is only available after connecting to the authenticated local agent.</p>
+    </article>
+
+    <div class="grid two section-gap operation-layout">
+      <article class="card operation-controls">
+        <div class="card-heading"><div><h3>Run monitoring script</h3><p>Execute the actual scripts/sysguard.sh script</p></div></div>
+        <p class="body-copy">Checks CPU, memory, disk usage and configured services. It may attempt to restart inactive services.</p>
         <button class="btn primary full" id="run-health" type="button">▶ Run SysGuard health check</button>
-        <div class="note warning">This executes the real monitoring script. Confirm before running because service recovery may restart an inactive service.</div>
+        <div class="note warning">This runs on your Linux host. Confirm before proceeding because service recovery may restart an inactive service.</div>
+      </article>
+      <article class="card terminal-card operation-output">
+        <div class="terminal-head"><div class="terminal-dots"><i></i><i></i><i></i></div><span>sysguard@linux · operation output</span><span id="monitor-operation-state">IDLE</span></div>
+        <pre id="monitor-output" class="terminal-output">Run the health check to see its actual Linux command output here.</pre>
       </article>
     </div>
-
-    <article class="card terminal-card">
-      <div class="terminal-head"><div class="terminal-dots"><i></i><i></i><i></i></div><span>sysguard@linux · operation output</span><span id="monitor-operation-state">IDLE</span></div>
-      <pre id="monitor-output" class="terminal-output">Select an operation to display its actual output here.</pre>
-    </article>
 
     <article class="card section-card">
       <div class="card-heading"><div><h3>Monitoring logs</h3><p>Latest available SysGuard log entries</p></div>
@@ -221,7 +221,7 @@
   <!-- CONFIG -->
   <section class="panel" id="panel-config" role="tabpanel" hidden>
     <div class="section-heading">
-      <div><div class="eyebrow">PROJECT CONFIGURATION</div><h2>Config and usage</h2>
+      <div><div class="eyebrow">PROJECT CONFIGURATION</div><h2>Configuration & Usage</h2>
         <p class="sub">Inspect the live configuration and connect to the authenticated local dashboard agent.</p></div>
       <span class="source-tag" id="config-source">Read-only until connected</span>
     </div>
@@ -270,8 +270,8 @@
   <!-- TESTS -->
   <section class="panel" id="panel-tests" role="tabpanel" hidden>
     <div class="section-heading">
-      <div><div class="eyebrow">VALIDATION & DEVELOPMENT</div><h2>Tests and roadmap</h2>
-        <p class="sub">Check the actual dashboard API endpoints and review planned improvements.</p></div>
+      <div><div class="eyebrow">VALIDATION & DEVELOPMENT</div><h2>Dashboard diagnostics</h2>
+        <p class="sub">Run authenticated checks against the local dashboard API.</p></div>
       <span class="source-tag" id="tests-source">Not tested yet</span>
     </div>
     <article class="card">
@@ -279,18 +279,6 @@
         <button class="btn primary" id="run-tests" type="button">Run endpoint tests</button></div>
       <div id="test-results" class="test-results"><div class="empty">Run the checks to inspect endpoint availability.</div></div>
     </article>
-    <h2 class="roadmap-heading">Project roadmap</h2>
-    <p class="sub">Planned improvements, not features claimed as completed.</p>
-    <div class="grid four">
-      <article class="card roadmap"><span>01</span><h3>Email alerts</h3><p>Notify administrators about critical events.</p></article>
-      <article class="card roadmap"><span>02</span><h3>HTML reports</h3><p>Browser-friendly report exports.</p></article>
-      <article class="card roadmap"><span>03</span><h3>Trend tracking</h3><p>Persistent CPU and memory history.</p></article>
-      <article class="card roadmap"><span>04</span><h3>Configurable services</h3><p>Choose monitored systemd services.</p></article>
-      <article class="card roadmap"><span>05</span><h3>Backup sources</h3><p>Support configurable backup paths.</p></article>
-      <article class="card roadmap"><span>06</span><h3>AWS S3</h3><p>Optional off-host backup storage.</p></article>
-      <article class="card roadmap"><span>07</span><h3>Docker</h3><p>Containerized deployment option.</p></article>
-      <article class="card roadmap"><span>08</span><h3>Prometheus</h3><p>Metrics integration and visualization.</p></article>
-    </div>
   </section>
 
   <footer>

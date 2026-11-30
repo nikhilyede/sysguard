@@ -3,7 +3,7 @@
 
 # ==========================================
 # SysGuard - Linux Server Monitoring Tool
-# Version: 1.0
+# Version: 2.0.0
 # ==========================================
 
 # Enable safer Bash execution
@@ -24,9 +24,13 @@ fi
 # Load configuration
 source "$CONFIG_FILE"
 
-# Resolve project-relative paths
-BACKUP_DIR="$PROJECT_DIR/$BACKUP_DIR"
-LOG_FILE="$PROJECT_DIR/$LOG_FILE"
+# Resolve configured paths without corrupting absolute paths.
+resolve_project_path() {
+    local configured="$1"
+    if [[ "$configured" = /* ]]; then printf '%s\n' "$configured"; else printf '%s/%s\n' "$PROJECT_DIR" "$configured"; fi
+}
+BACKUP_DIR="$(resolve_project_path "${BACKUP_DIR:-backups}")"
+LOG_FILE="$(resolve_project_path "${LOG_FILE:-logs/sysguard.log}")"
 
 # Create required directories
 mkdir -p "$BACKUP_DIR"
@@ -313,9 +317,7 @@ check_services() {
     echo ""
     echo "Checking critical services..."
 
-    # Critical Linux services
-    local SERVICES=("ssh" "nginx")
-
+    # Use the service allowlist from config/sysguard.conf.
     local SERVICE
     local STATUS
 
@@ -340,7 +342,7 @@ check_services() {
             echo "Attempting to restart $SERVICE..."
 
             # Attempt automatic recovery
-            if sudo systemctl restart "$SERVICE"; then
+            if { [[ -t 0 ]] && sudo systemctl restart "$SERVICE"; } || { [[ ! -t 0 ]] && sudo -n systemctl restart "$SERVICE"; }; then
 
                 # Verify service recovery
                 if systemctl is-active --quiet "$SERVICE"; then

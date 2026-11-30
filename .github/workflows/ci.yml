@@ -1,0 +1,62 @@
+name: SysGuard CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sysguard-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate Linux, Python and dashboard code
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: dashboard/requirements.txt
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Python dependencies
+        run: python -m pip install -r dashboard/requirements.txt
+
+      - name: Validate Bash syntax
+        run: |
+          bash -n sysguard install.sh scripts/*.sh scripts/agent-pair
+
+      - name: Validate Python syntax
+        run: python -m compileall -q dashboard/agent tests
+
+      - name: Validate dashboard JavaScript syntax
+        run: node --check dashboard/web/assets/app.js
+
+      - name: Run automated tests
+        run: PYTHONPATH=dashboard/agent python -m unittest discover -s tests -v
+
+      - name: Verify required project files
+        run: |
+          test -s README.md
+          test -s docs/installation.md
+          test -s docs/architecture.md
+          test -s dashboard/web/index.html
+          test -s dashboard/agent/app.py
+          test -s scripts/sysguard.sh
+          test -s scripts/backup.sh
+          test -s scripts/health-report.sh

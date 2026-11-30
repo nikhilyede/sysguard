@@ -1,104 +1,67 @@
-# SysGuard Hybrid Dashboard
+# SysGuard Local Operations Dashboard
 
-A portfolio-ready web dashboard for the existing SysGuard Bash project. It has an interactive browser demo and an optional authenticated Linux API for live host metrics, systemd service status, log tails, backup inventory, health-check execution, backup execution, and allowlisted service restarts.
+The dashboard is an optional local interface for the SysGuard Linux host. It is served by the Flask/Gunicorn agent on `127.0.0.1:8765`; it is not a public GitHub Pages control panel.
 
-## Project layout
+## Start here
 
-```text
-dashboard/
-├── agent/app.py                 # Flask API and optional same-origin web server
-├── web/index.html               # Dashboard interface
-├── web/style.css                # Responsive dark operations UI
-├── web/app.js                   # Demo simulation and live API client
-├── deploy/sysguard-dashboard.service.example
-├── requirements.txt
-└── README.md
-```
-
-## 1. Install beside your existing SysGuard project
-
-Extract/copy this `dashboard/` directory into `~/sysguard/dashboard`. Keep your existing `config/` and `scripts/` unchanged.
+From the repository root:
 
 ```bash
-cd ~/sysguard/dashboard
-python3 -m venv ~/.venvs/sysguard-dashboard
-. ~/.venvs/sysguard-dashboard/bin/activate
-pip install -r requirements.txt
-generate_token=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')
-printf 'Save this token securely: %s\n' "$generate_token"
+./install.sh
+sysguard agent setup
+sysguard agent pair
+sysguard dashboard open
 ```
 
-Set the token in the same shell before starting the local API:
+The setup command creates a private Python virtual environment and secret environment file, installs a systemd unit, and binds the agent to loopback. Pair the browser using the one-time code printed by the CLI.
+
+## Dashboard features
+
+- Overview of CPU, memory, disk, host and service health, including a plain-language Disk Usage & Storage table.
+- Resource monitoring and a Disk Usage & Storage view that explains mount points and shows used, available, and total capacity where supplied by the host.
+- Configured systemd service status. Dashboard-triggered service restarts are disabled by default.
+- Backup and health-report inventories.
+- Operational log inspection.
+- Prominent configuration and usage guidance, with supported threshold/retention updates.
+- Authenticated health-check, backup and report actions, with command output shown beside the operation controls.
+
+The dashboard also includes local API diagnostics. A project roadmap is intentionally not shown: SysGuard is a focused Linux monitoring and operations tool rather than an all-purpose platform.
+
+## API security model
+
+- `/api/health` is a non-sensitive liveness endpoint.
+- Operational API endpoints require a configured API token or a paired browser session.
+- Browser pairing codes are one-time and expire after five minutes.
+- Paired-session state is held in an HTTP-only, SameSite=Strict session cookie.
+- Pairing and paired-session mutation requests validate the local host and same-origin request context.
+- Dashboard-triggered service restarts are disabled by default; the API returns HTTP 403 for restart requests.
+- The service binds to `127.0.0.1`; do not expose it directly to the public internet.
+
+The dashboard agent is not an unrestricted shell and receives no sudo privileges. Use the Linux CLI or an administrator-controlled systemd session for manual service restarts.
+
+## Local demo snapshot
+
+`web/status.json` contains only aggregate demo percentages and generic release metadata. It deliberately excludes service names, host identifiers, filesystem paths, backup/report inventories, logs, and uptime. Live values and operations are available only after pairing with the local agent.
+
+## Development
 
 ```bash
-export SYSGUARD_API_TOKEN='PASTE_A_LONG_RANDOM_TOKEN_HERE'
-export SYSGUARD_HOME="$HOME/sysguard"
-python agent/app.py
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -r dashboard/requirements.txt
+export SYSGUARD_HOME="$PWD"
+export SYSGUARD_API_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')"
+export SYSGUARD_SESSION_SECRET="$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')"
+cd dashboard/agent
+gunicorn --workers 2 --bind 127.0.0.1:8765 app:app
 ```
 
-Open `http://127.0.0.1:8765`. The API binds to loopback by default. `/api/health` is a non-sensitive liveness check; all other API endpoints require `X-SysGuard-Token`. The virtual environment is stored outside `~/sysguard` so the existing project-backup script does not archive installed Python packages.
+For automated checks, run from the repository root:
 
-## 2. Demo mode
-
-The dashboard opens in Demo mode automatically. It uses generated sample values and simulated events in the browser. The failure simulation, restart demonstration, health-check demonstration, backup demonstration, and report preview do not execute commands on the host.
-
-Demo values are illustrative, not real monitoring data. The UI labels demo mode clearly.
-
-## 3. Live mode
-
-Open Settings and provide:
-
-- API base URL (for local testing: `http://127.0.0.1:8765`)
-- the token configured in `SYSGUARD_API_TOKEN`
-
-The token is kept in JavaScript memory for the current page session and is not saved to local storage. For cross-origin access, configure `SYSGUARD_ALLOWED_ORIGINS` with the exact trusted portfolio origin(s), comma-separated. Do not use `*`.
-
-For a public portfolio, do **not** expose the WSL host or Flask development server directly. Use a hardened Linux host or VPN/private access, HTTPS reverse proxy, firewall allowlist, rate limiting, and a secret token. GitHub Pages cannot securely store a private API token. Visitors should use Demo mode; live mode should be enabled only for an authenticated operator or a controlled private deployment.
-
-## 4. API endpoints
-
-| Endpoint | Method | Purpose |
-|---|---|---|
-| `/api/health` | GET | Liveness and whether token is configured |
-| `/api/status` | GET | Metrics, thresholds, services, backup/report inventory, log tail |
-| `/api/actions/health-check` | POST | Runs existing `scripts/sysguard.sh` |
-| `/api/actions/backup` | POST | Runs existing `scripts/backup.sh` |
-| `/api/actions/report` | POST | Runs existing `scripts/health-report.sh` and returns the latest report text |
-| `/api/actions/restart-service` | POST | Restarts a configured allowlisted service |
-
-All endpoints except `/api/health` require `X-SysGuard-Token`. The API uses argument arrays rather than shell interpolation. Service names are restricted to the configured allowlist.
-
-## 5. Optional service restart permission
-
-The API's restart action calls `sudo -n systemctl restart <allowlisted-service>`. It will fail safely unless the service account has an explicit, narrow sudoers permission. Do not grant unrestricted sudo to the web process. Example (review and adjust the account and service names first):
-
-```sudoers
-nikhil ALL=(root) NOPASSWD: /usr/bin/systemctl restart ssh, /usr/bin/systemctl restart nginx
+```bash
+bash -n sysguard install.sh scripts/*.sh scripts/agent-pair
+node --check dashboard/web/assets/app.js
+PYTHONPATH=dashboard/agent python -m unittest discover -s tests -v
 ```
 
-Validate with `sudo visudo -cf /etc/sudoers.d/sysguard-dashboard`. If your `systemctl` binary is elsewhere, use `command -v systemctl` and put the exact path in sudoers. The dashboard's live API only accepts service names in `SYSGUARD_SERVICES` (default `ssh,nginx`).
-
-## 6. WSL notes
-
-WSL must be running for the local agent and cron jobs to operate. A dashboard running on GitHub Pages cannot directly reach a Windows-hosted WSL service in a secure, reliable way without an explicitly configured network path. Start with local loopback testing; use a separately secured Linux host for remote live monitoring.
-
-## 7. Existing SysGuard behavior and scope
-
-This dashboard calls the existing monitoring and backup scripts rather than reimplementing their logic. Your current `sysguard.sh` checks CPU, memory, disk, SSH and Nginx, and attempts service recovery using sudo. Your current `backup.sh` archives the SysGuard project directory and prunes archives older than its configured retention period. The README notes that the current backup script does **not** back up `/var/log` or `/var/www/html`. The dashboard therefore labels the backup scope as the SysGuard project only.
-
-The health-report script writes reports under `reports/`. This first dashboard release inventories report files and displays output from an on-demand monitoring run; it does not yet download arbitrary host files over the API.
-
-## 8. Security and operational cautions
-
-- Keep the API bound to `127.0.0.1` unless you have deliberately configured a secure remote deployment.
-- Use HTTPS for any remote access; never expose the Flask development server directly. The browser demo can be hosted on GitHub Pages independently of the live agent.
-- Keep `SYSGUARD_API_TOKEN` outside source control and rotate it if disclosed.
-- Restrict CORS to exact trusted origins; CORS is not authentication.
-- Keep the service account unprivileged and grant only narrowly scoped sudoers commands if live restart is needed.
-- Health-check and backup actions execute the existing scripts and may consume CPU, disk, or invoke configured recovery behavior.
-- Do not use the public demo UI as a control panel for a production server.
-- The agent currently reports the root filesystem `/`; extend the collector if you want every mounted filesystem displayed.
-
-## 9. Portfolio hosting
-
-The static `web/` folder can be hosted on GitHub Pages. For a Pages-only deployment, use Demo mode. The optional live API requires a separate secured host and cannot safely be made public by placing its token in the portfolio's JavaScript. For Pages, configure the frontend API URL only when the API is deliberately available over HTTPS and protected by a separate authentication layer; do not publish an operator token.
+The GitHub Actions workflow runs these validations on pushes and pull requests.

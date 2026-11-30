@@ -4,20 +4,28 @@ After=network.target
 
 [Service]
 Type=simple
-User=nikhil
-WorkingDirectory=/home/nikhil/sysguard/dashboard/agent
-Environment=SYSGUARD_HOME=/home/nikhil/sysguard
+# Replace these placeholders with the dedicated Linux account and install paths.
+User=YOUR_LINUX_USER
+WorkingDirectory=/opt/sysguard/dashboard/agent
+EnvironmentFile=/etc/sysguard-dashboard.env
+Environment=SYSGUARD_HOME=/opt/sysguard
 Environment=SYSGUARD_BIND_HOST=127.0.0.1
 Environment=SYSGUARD_PORT=8765
-EnvironmentFile=/etc/sysguard-dashboard.env
-ExecStart=/home/nikhil/.venvs/sysguard-dashboard/bin/gunicorn --workers 2 --bind 127.0.0.1:8765 app:app
+ExecStart=/opt/sysguard-venv/bin/gunicorn --workers 2 --bind 127.0.0.1:8765 app:app
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true
 PrivateTmp=true
+PrivateDevices=true
 ProtectSystem=strict
-ProtectHome=read-only
-ReadWritePaths=/home/nikhil/sysguard/logs /home/nikhil/sysguard/backups /home/nikhil/sysguard/reports
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+UMask=0077
+# ProtectHome is intentionally omitted because common installs live under /home.
+ReadWritePaths=/opt/sysguard/config /opt/sysguard/logs /opt/sysguard/backups /opt/sysguard/reports
 
 [Install]
 WantedBy=multi-user.target

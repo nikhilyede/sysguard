@@ -1,112 +1,74 @@
-# SysGuard Architecture
+# SysGuard 2.0.0 — Architecture
 
-## 1. Overview
+## Design goals
 
-SysGuard combines Bash-based Linux monitoring and automation with an optional Flask dashboard agent.
+SysGuard is a Linux-first operations project. Its monitoring and automation execute on the Linux host where it is installed. The optional dashboard is a local user interface to that host; it is not a remote public control plane.
 
-The project has two operating layers:
+## Product scope
 
-1. Linux automation scripts that perform monitoring, recovery, backup, and reporting.
-2. A local dashboard agent that exposes authenticated system information and approved operations to the browser.
+SysGuard deliberately concentrates on Linux system health monitoring and a small set of host operations: resource visibility, systemd service inspection, CLI-side recovery, project backups, and text health reports. The dashboard is a local interface for these capabilities, not a general-purpose infrastructure control plane.
 
-## 2. Architecture
+## Component architecture
 
 ```mermaid
 flowchart TD
     A[Linux Host] --> B[SysGuard CLI]
-    B --> C[Monitoring Scripts]
+    B --> C[Monitoring Script]
     B --> D[Backup Script]
     B --> E[Health Report Script]
     B --> F[Dashboard Agent Setup]
-
-    C --> G[CPU / RAM / Disk]
-    C --> H[SSH / Nginx]
-    H --> I[Service Recovery]
-
-    D --> J[Tar / Gzip Archives]
+    C --> G[CPU / RAM / Filesystems]
+    C --> H[systemd Service Checks]
+    H --> I[Allowlisted Service Recovery]
+    D --> J[Project Archive]
     K[Cron] --> D
-
-    F --> L[systemd Service]
-    L --> M[Flask API]
-    M --> N[Browser Dashboard]
-
-    N --> O[Authenticated Local API]
-    O --> C
-    O --> D
-    O --> E
+    F --> L[systemd Unit]
+    L --> M[Gunicorn + Flask]
+    M --> N[Loopback API]
+    N --> O[Browser Dashboard]
+    P[GitHub] --> Q[GitHub Actions CI]
+    Q --> R[Syntax + Regression Validation]
 ```
 
-## 3. Main components
+## Components
 
 | Component | Responsibility |
 |---|---|
-| `sysguard` | User-facing command-line interface |
-| `install.sh` | Installs the CLI command |
-| `scripts/sysguard.sh` | Monitors resources and services |
-| `scripts/backup.sh` | Creates compressed project backups |
-| `scripts/health-report.sh` | Generates system health reports |
-| `scripts/agent-pair` | Generates one-time browser pairing codes |
-| `config/sysguard.conf` | Monitoring and backup configuration |
-| `dashboard/agent/app.py` | Flask API and authenticated operations |
-| `dashboard/web/` | Browser dashboard |
-| `dashboard/agent/publish_snapshot.py` | Publishes a read-only dashboard snapshot |
-| systemd | Runs the local dashboard agent |
-| Cron | Schedules backups |
-| Logrotate | Rotates application logs |
+| `sysguard` | User-facing CLI and agent/dashboard commands |
+| `install.sh` | Installs the CLI link |
+| `scripts/sysguard.sh` | CPU, memory, filesystem, and service monitoring/recovery |
+| `scripts/backup.sh` | Timestamped compressed project backup and retention cleanup |
+| `scripts/health-report.sh` | Text health report generation |
+| `scripts/agent-pair` | Creates a one-time browser pairing code |
+| `config/sysguard.conf` | Release version, thresholds, retention, service allowlist |
+| `dashboard/agent/app.py` | Flask API, data collection, authentication, approved operations |
+| `dashboard/web/` | Browser-based local operations UI with configuration, usage guidance, monitoring output, storage visibility, and API diagnostics |
+| `systemd` | Keeps the local dashboard agent running |
+| `cron` | Schedules backups |
+| `logrotate` | Rotates operational logs when configured on the host |
+| GitHub Actions | Validates source changes in CI |
 
-## 4. Authentication and browser pairing
+## Data flow
 
-The dashboard agent uses local browser pairing.
+1. The CLI invokes Bash scripts directly for monitoring, backup, and reporting.
+2. The dashboard agent reads Linux metrics and the SysGuard configuration.
+3. The browser pairs locally using a single-use code with a five-minute expiry.
+4. The Flask API issues a session cookie and requires authentication for operational endpoints.
+5. Mutating browser requests are checked against the local host and same-origin request context for paired sessions.
+6. Dashboard-triggered service restarts are disabled by default; the agent receives no sudo privileges. Host-side CLI recovery remains separate.
 
-1. The user runs `sysguard agent pair`.
-2. A cryptographically random, single-use code is generated.
-3. The code expires after five minutes.
-4. The browser submits the code to the local pairing endpoint.
-5. The backend validates the code and creates an authenticated browser session.
-6. The pairing file is deleted after successful use.
+## Network boundary
 
-The API is configured to listen on localhost. The dashboard agent should not be exposed directly to the public internet.
+The systemd unit binds Gunicorn to `127.0.0.1:8765`. The agent is intended for local access only. Do not expose it to the internet or use a public static host as an operator console. For remote administration, use a separately designed access layer such as a VPN and a hardened reverse proxy, with appropriate authentication, TLS, firewall rules, and threat review.
 
-## 5. Dashboard operating modes
+## Backup scope
 
-### Local mode
+The backup script archives the SysGuard project directory and excludes `backups/` and `.git/`. This avoids recursive backups and unnecessary repository history. It does not include the configured host-wide paths such as `/var/log` or `/var/www/html`; those paths are intentionally not part of the current backup scope.
 
-The local browser connects to the user's own Linux agent. Authenticated API requests retrieve live information and can execute approved SysGuard operations.
+## CI workflow
 
-### Public snapshot mode
+`.github/workflows/ci.yml` runs on pushes, pull requests, and manual dispatch. It validates shell syntax, Python syntax, dashboard JavaScript syntax, selected regression tests, and required files. CI is source validation; it does not install SysGuard on a production host or prove every systemd/cron integration works on every distribution.
 
-A static published snapshot can be displayed by a public website. It is read-only and cannot execute commands on a visitor's computer.
+## WSL2 operating notes
 
-A public GitHub Pages deployment and a local Linux agent serve different purposes.
-
-## 6. Monitoring workflow
-
-1. Load the SysGuard configuration.
-2. Measure CPU utilization.
-3. Calculate memory utilization.
-4. Inspect filesystem usage.
-5. Check configured services.
-6. Attempt recovery if a monitored service is inactive.
-7. Record monitoring activity in logs.
-
-## 7. Backup workflow
-
-1. Cron or the user starts the backup script.
-2. The script creates a timestamped compressed archive of the SysGuard project.
-3. Archives older than the configured retention period are removed.
-4. Backup activity is logged.
-
-**Current scope:** the backup script archives the SysGuard project directory. The configured `BACKUP_SOURCES` entries are not currently included in the archive.
-
-## 8. Security considerations
-
-- Local API binding uses loopback.
-- Browser pairing codes are single-use and time-limited.
-- API and session secrets are stored outside the Git repository.
-- The dashboard uses authenticated sessions for browser operations.
-- Service restart operations are restricted to configured services.
-- The dashboard does not provide an unrestricted shell endpoint.
-
-## 9. Platform notes
-
-The project is developed and tested on Ubuntu under WSL2. systemd services and cron jobs require the WSL distribution to be running.
+The primary development environment is Ubuntu under WSL2. systemd and cron require the distribution to be running. Windows shutdown or `wsl --shutdown` stops Linux processes and scheduled tasks until the distribution starts again.

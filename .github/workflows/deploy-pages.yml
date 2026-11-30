@@ -1,10 +1,10 @@
-name: Deploy SysGuard Dashboard
+name: Deploy SysGuard Public Demo
 
 on:
-  push:
-    branches:
-      - main
-  workflow_dispatch:
+  workflow_run:
+    workflows: ["SysGuard CI"]
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: read
@@ -17,6 +17,10 @@ concurrency:
 
 jobs:
   deploy:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -24,17 +28,27 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout validated source
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Assemble sanitized public website
+        run: |
+          mkdir -p public-demo/assets
+          cp dashboard/web/index.html public-demo/
+          cp dashboard/web/status.json public-demo/
+          cp dashboard/web/assets/app.js public-demo/assets/
+          cp dashboard/web/assets/style.css public-demo/assets/
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
-      - name: Upload dashboard website
+      - name: Upload sanitized public dashboard
         uses: actions/upload-pages-artifact@v3
         with:
-          path: dashboard/web
+          path: public-demo
 
-      - name: Deploy website
+      - name: Deploy public demo
         id: deployment
         uses: actions/deploy-pages@v4

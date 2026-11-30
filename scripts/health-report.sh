@@ -17,7 +17,9 @@ fi
 
 source "$CONFIG_FILE"
 
-REPORT_DIR="$PROJECT_DIR/reports"
+resolve_project_path() { local p="$1"; if [[ "$p" = /* ]]; then printf '%s\n' "$p"; else printf '%s/%s\n' "$PROJECT_DIR" "$p"; fi; }
+REPORT_DIR="$(resolve_project_path "${REPORT_DIR:-reports}")"
+LOG_PATH="$(resolve_project_path "${LOG_FILE:-logs/sysguard.log}")"
 TIMESTAMP="$(date '+%Y-%m-%d_%H-%M-%S')"
 REPORT_FILE="$REPORT_DIR/health_report_$TIMESTAMP.txt"
 
@@ -147,7 +149,7 @@ mkdir -p "$REPORT_DIR"
     echo "SERVICE HEALTH"
     echo "------------------------------------------"
 
-    for SERVICE in ssh nginx; do
+    for SERVICE in "${SERVICES[@]}"; do
         if systemctl is-active --quiet "$SERVICE"; then
             echo "$SERVICE: ACTIVE"
         else
@@ -163,22 +165,21 @@ mkdir -p "$REPORT_DIR"
     echo "LATEST MONITORING LOGS"
     echo "------------------------------------------"
 
-    LOG_PATH="$PROJECT_DIR/$LOG_FILE"
-
-    ROTATED_LOG="${LOG_PATH}-"*
-
-         if [[ -f "$LOG_PATH" ]] && [[ -s "$LOG_PATH" ]]; then
-    tail -n 10 "$LOG_PATH"
-
-         elif compgen -G "$ROTATED_LOG" > /dev/null; then
-    LATEST_ROTATED_LOG=$(ls -1t ${LOG_PATH}-* | head -n 1)
-
-    echo "Showing entries from: $(basename "$LATEST_ROTATED_LOG")"
-    tail -n 10 "$LATEST_ROTATED_LOG"
-
-         else
-    echo "No monitoring log entries found."
-         fi
+    if [[ -f "$LOG_PATH" && -s "$LOG_PATH" ]]; then
+        tail -n 10 "$LOG_PATH"
+    else
+        LATEST_ROTATED_LOG=""
+        for candidate in "${LOG_PATH}"-*; do
+            [[ -f "$candidate" ]] || continue
+            if [[ -z "$LATEST_ROTATED_LOG" || "$candidate" -nt "$LATEST_ROTATED_LOG" ]]; then LATEST_ROTATED_LOG="$candidate"; fi
+        done
+        if [[ -n "$LATEST_ROTATED_LOG" ]]; then
+            echo "Showing entries from: $(basename "$LATEST_ROTATED_LOG")"
+            tail -n 10 "$LATEST_ROTATED_LOG"
+        else
+            echo "No monitoring log entries found."
+        fi
+    fi
 
     # --------------------------------------
     # Report Footer

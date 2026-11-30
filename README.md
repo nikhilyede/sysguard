@@ -1,50 +1,62 @@
-# SysGuard — Linux Monitoring, Recovery & Operations Dashboard
+# SysGuard — Linux Monitoring, Recovery & Automation
 
 ![Linux](https://img.shields.io/badge/OS-Linux-orange?logo=linux)
-![Bash](https://img.shields.io/badge/Language-Bash-green?logo=gnubash)
-![Python](https://img.shields.io/badge/API-Python%20%2F%20Flask-blue?logo=python)
-![Platform](https://img.shields.io/badge/Platform-Ubuntu-blue?logo=ubuntu)
+![Bash](https://img.shields.io/badge/Automation-Bash-green?logo=gnubash)
+![Python](https://img.shields.io/badge/Agent-Python%20%2F%20Flask-blue?logo=python)
+![CI](https://github.com/nikhilyede/sysguard/actions/workflows/ci.yml/badge.svg)
+![Version](https://img.shields.io/badge/version-2.0.0-informational)
 
-SysGuard is a Linux monitoring and automation project with a browser-based operations dashboard. It monitors system resources, checks critical services, attempts service recovery, creates compressed backups, and generates health reports.
+**SysGuard** is a Linux-first monitoring and operations project. It combines Bash automation with an optional locally hosted Flask dashboard to inspect system health, monitor critical services, recover allowlisted services, create project backups, and generate health reports.
 
-The project combines Bash scripting, Python/Flask, systemd, cron, and Linux administration.
+> Monitor. Detect. Recover. Automate.
 
-## Features
+**Brand:** DEVOPS · LINUX · BASH AUTOMATION
+**Release:** 2.0.0
+**Primary platform:** Ubuntu / Debian Linux (including WSL2 with systemd enabled)
 
-- CPU, memory, and filesystem monitoring
-- SSH and Nginx service monitoring
-- Automatic recovery attempts for inactive monitored services
-- Timestamped compressed project backups
-- Configurable backup retention
-- System health report generation
-- Cron-based scheduled backups
-- Log management and logrotate integration
-- Local Flask dashboard agent
-- One-time browser pairing and authenticated sessions
-- Read-only public snapshot support
-- CLI for common operations and agent management
+## What it does
 
-## Dashboard
+- Measures CPU, memory, and filesystem utilization.
+- Checks configured systemd services and attempts recovery when they are inactive.
+- Creates timestamped compressed backups of the SysGuard project.
+- Applies configurable backup retention.
+- Generates timestamped Linux health reports.
+- Supports cron scheduling and logrotate-based log management.
+- Provides an optional local browser dashboard backed by an authenticated Flask agent.
+- Supports one-time, expiring browser pairing and authenticated dashboard sessions.
+- Provides authenticated local monitoring, backup, report, and configuration actions. Dashboard-triggered service restarts are disabled by default.
+- Validates source changes automatically with GitHub Actions CI.
 
-The dashboard provides six operational areas:
+## Architecture: local-first
 
-1. Overview
-2. Monitor and Recovery
-3. Backups
-4. Health Report
-5. Config and Usage
-6. Tests and Roadmap
+The operational dashboard runs on the Linux machine where SysGuard is installed. The default address is `http://127.0.0.1:8765` and the agent is configured to bind to loopback. GitHub hosts the source, documentation, issues, and CI results; it does not host or operate the live dashboard.
 
-The local dashboard retrieves data from the user's Linux agent. Buttons that perform operations require an authenticated local connection.
+```mermaid
+flowchart TD
+    A[Linux Host] --> B[SysGuard CLI]
+    B --> C[Bash Monitoring]
+    B --> D[Backup and Reports]
+    B --> E[Local Flask Agent]
+    C --> F[CPU / RAM / Disk]
+    C --> G[systemd Services]
+    G --> H[Allowlisted Recovery]
+    D --> I[Tar / Gzip Archives]
+    J[Cron] --> D
+    E --> K[Authenticated Local API]
+    K --> L[Browser Dashboard]
+    M[GitHub Push / Pull Request] --> N[GitHub Actions CI]
+    N --> O[Bash / Python / JS / Regression Checks]
+```
 
-A public static deployment can show a published read-only snapshot. GitHub Pages cannot execute scripts on a visitor's Linux system.
+## Project scope
 
-## Quick start
+SysGuard is intentionally focused on Linux host monitoring and routine operations: CPU, memory and disk visibility, configured systemd service checks/recovery through the CLI, project backups, health reports, and a locally authenticated dashboard. It is not intended to become an all-purpose infrastructure platform. The dashboard provides a clear configuration and usage area, side-by-side monitoring action/output, storage usage details, and local API diagnostics.
+
+## Quick installation
 
 ```bash
 git clone https://github.com/nikhilyede/sysguard.git
 cd sysguard
-
 chmod +x install.sh
 ./install.sh
 
@@ -53,31 +65,32 @@ sysguard agent pair
 sysguard dashboard open
 ```
 
-See [Installation Guide](docs/installation.md) for details.
+Open `http://127.0.0.1:8765` in the same Linux/WSL environment's browser. The one-time pairing code is printed in the terminal and expires after five minutes.
 
-## CLI commands
+See the complete [installation guide](docs/installation.md) before enabling the dashboard service.
 
-```bash
-sysguard help
-sysguard monitor
-sysguard backup
-sysguard report
+## CLI reference
 
-sysguard agent status
-sysguard agent start
-sysguard agent stop
-sysguard agent restart
-sysguard agent pair
-
-sysguard dashboard open
-sysguard dashboard url
-```
+| Command | Purpose |
+|---|---|
+| `sysguard help` | Show available commands |
+| `sysguard version` | Show installed version |
+| `sysguard monitor` | Run resource and service monitoring/recovery |
+| `sysguard backup` | Create a compressed project backup |
+| `sysguard report` | Generate a health report |
+| `sysguard agent setup` | Install the local Python agent and systemd unit |
+| `sysguard agent status` | Inspect agent service status |
+| `sysguard agent start\|stop\|restart` | Manage the local agent |
+| `sysguard agent pair` | Generate a one-time browser pairing code |
+| `sysguard dashboard open` | Open the local dashboard |
+| `sysguard dashboard url` | Print the local dashboard URL |
 
 ## Configuration
 
-Edit `config/sysguard.conf` to configure monitoring thresholds and retention.
+Edit `config/sysguard.conf`:
 
 ```bash
+VERSION="2.0.0"
 CPU_THRESHOLD=80
 MEMORY_THRESHOLD=80
 DISK_THRESHOLD=80
@@ -85,27 +98,45 @@ BACKUP_RETENTION_DAYS=7
 SERVICES=("ssh" "nginx")
 ```
 
+Thresholds are percentages. `SERVICES` contains systemd unit names that SysGuard checks and may attempt to recover.
+
+## Backup scope
+
+The current backup operation archives the **SysGuard project directory**. It excludes the backup directory and Git metadata to prevent recursive archives and unnecessary repository history. It does not back up `/var/log`, `/var/www/html`, databases, or other host-wide application data. This is deliberate: host-wide backup policy needs explicit scope, permissions, storage, and restore planning.
+
+## GitHub Actions CI
+
+The workflow at `.github/workflows/ci.yml` runs on pushes, pull requests, and manual dispatch. It checks:
+
+- Bash syntax for the CLI, installer, and operational scripts.
+- Python syntax for the agent and tests.
+- JavaScript syntax for the dashboard.
+- Automated regression tests for configuration parsing, public snapshot sanitization, and API authentication behavior.
+- Presence of core installation, documentation, and application files.
+
+A green CI run means these automated checks passed; it is not a substitute for testing installation and service behavior on a real Linux host.
+
 ## Technology stack
 
-| Technology | Purpose |
+| Technology | Role |
 |---|---|
-| Ubuntu Linux | Operating environment |
-| Bash | Monitoring and automation |
-| Python and Flask | Local dashboard API |
-| Gunicorn | Dashboard application server |
+| Ubuntu / Debian | Linux operating environment |
+| Bash | Monitoring, backup, reporting and CLI automation |
+| Python / Flask | Local monitoring API |
+| Gunicorn | Production WSGI server for the local agent |
 | systemd | Agent service management |
 | Cron | Scheduled backups |
-| Logrotate | Log management |
-| Tar and Gzip | Backup compression |
-| HTML, CSS, JavaScript | Dashboard interface |
-| Git and GitHub | Version control |
+| Logrotate | Log rotation |
+| Tar / Gzip | Backup archive creation |
+| HTML / CSS / JavaScript | Local dashboard |
+| Git / GitHub Actions | Version control and CI validation |
 
-## Project structure
+## Repository layout
 
 ```text
 sysguard/
-├── config/
-│   └── sysguard.conf
+├── .github/workflows/ci.yml
+├── config/sysguard.conf
 ├── dashboard/
 │   ├── agent/
 │   ├── deploy/
@@ -118,33 +149,24 @@ sysguard/
 │   ├── backup.sh
 │   ├── health-report.sh
 │   └── sysguard.sh
+├── tests/test_sysguard.py
 ├── sysguard
 ├── install.sh
 └── README.md
 ```
 
-## Backup scope
-
-The current backup script archives the SysGuard project directory itself. It does not yet include the configured `/var/log` and `/var/www/html` source directories.
-
 ## Platform notes
 
-Developed and tested on Ubuntu under Windows Subsystem for Linux 2. The local agent and scheduled tasks require the WSL distribution to be running.
+SysGuard is developed for Linux. Under WSL2, enable systemd and keep the distribution running for systemd services and cron jobs to operate. The dashboard is local to the Linux host; do not expose port `8765` directly to the public internet.
 
 ## Documentation
 
-- [Installation Guide](docs/installation.md)
-- [System Architecture](docs/architecture.md)
+- [Installation and onboarding](docs/installation.md)
+- [Architecture and security model](docs/architecture.md)
+- [Dashboard and API details](dashboard/README.md)
 
 ## Author
 
-**Nikhil Yede**
-Aspiring AWS and DevOps Engineer
-
-GitHub: https://github.com/nikhilyede
-
-Portfolio: https://nikhilyede.github.io/
-
----
-
-*SysGuard — Monitor. Detect. Recover. Automate.*
+**Nikhil Yede** — Aspiring AWS and DevOps Engineer
+GitHub: [nikhilyede](https://github.com/nikhilyede)
+Portfolio: [nikhilyede.github.io](https://nikhilyede.github.io/)
