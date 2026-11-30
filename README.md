@@ -10,6 +10,8 @@
 
 > Monitor. Detect. Recover. Automate.
 
+**[📸 View dashboard screenshots](#dashboard-screenshots)**
+
 **Brand:** DEVOPS · LINUX · BASH AUTOMATION
 **Release:** 2.0.0
 **Primary platform:** Ubuntu / Debian Linux (including WSL2 with systemd enabled)
@@ -142,6 +144,53 @@ The separate `.github/workflows/deploy-pages.yml` workflow runs after successful
 | Tar / Gzip | Backup archive creation |
 | HTML / CSS / JavaScript | Local dashboard |
 | Git / GitHub Actions | Version control, CI validation, and GitHub Pages deployment |
+
+## Dashboard screenshots
+
+The screenshots below show the SysGuard dashboard, monitoring workflow, backup management, health reporting, and API diagnostics.
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="SysGuard-Screenshots/01-sysguard-dashboard-home.png" alt="SysGuard dashboard home" width="100%">
+      <p align="center"><strong>1. Dashboard overview</strong></p>
+    </td>
+    <td width="50%">
+      <img src="SysGuard-Screenshots/02-system-overview-metrics.png" alt="System overview metrics" width="100%">
+      <p align="center"><strong>2. System metrics</strong></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="SysGuard-Screenshots/03-configuration-and-usage.png" alt="Configuration and usage" width="100%">
+      <p align="center"><strong>3. Configuration and usage</strong></p>
+    </td>
+    <td width="50%">
+      <img src="SysGuard-Screenshots/04-live-resources-and-services.png" alt="Live resources and services" width="100%">
+      <p align="center"><strong>4. Live resources and services</strong></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="SysGuard-Screenshots/05-monitoring-script-execution.png" alt="Monitoring script execution" width="100%">
+      <p align="center"><strong>5. Monitoring script execution</strong></p>
+    </td>
+    <td width="50%">
+      <img src="SysGuard-Screenshots/06-backup-management-and-archives.png" alt="Backup management and archives" width="100%">
+      <p align="center"><strong>6. Backup management</strong></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="SysGuard-Screenshots/07-linux-health-report.png" alt="Linux health report" width="100%">
+      <p align="center"><strong>7. Linux health report</strong></p>
+    </td>
+    <td width="50%">
+      <img src="SysGuard-Screenshots/08-dashboard-api-diagnostics.png" alt="Dashboard API diagnostics" width="100%">
+      <p align="center"><strong>8. API diagnostics</strong></p>
+    </td>
+  </tr>
+</table>
 
 ## Repository layout
 
