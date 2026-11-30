@@ -2,7 +2,7 @@
 
 ## Design goals
 
-SysGuard is a Linux-first operations project. Its monitoring and automation execute on the Linux host where it is installed. The optional dashboard is a local user interface to that host; it is not a remote public control plane.
+SysGuard is a Linux-first operations project. Its monitoring and automation execute on the Linux host where it is installed. The optional operational dashboard is served locally by that host. GitHub Pages separately publishes a static, read-only demonstration using sanitized public status data; it is not a remote control plane.
 
 ## Product scope
 
@@ -28,6 +28,8 @@ flowchart TD
     N --> O[Browser Dashboard]
     P[GitHub] --> Q[GitHub Actions CI]
     Q --> R[Syntax + Regression Validation]
+    P --> S[GitHub Pages Deployment]
+    S --> T[Sanitized Read-only Demo]
 ```
 
 ## Components
@@ -46,7 +48,8 @@ flowchart TD
 | `systemd` | Keeps the local dashboard agent running |
 | `cron` | Schedules backups |
 | `logrotate` | Rotates operational logs when configured on the host |
-| GitHub Actions | Validates source changes in CI |
+| GitHub Actions CI | Validates shell, Python, JavaScript, regression tests, and required files |
+| GitHub Pages workflow | Publishes the sanitized static dashboard demonstration from `dashboard/web` |
 
 ## Data flow
 
@@ -63,11 +66,13 @@ The systemd unit binds Gunicorn to `127.0.0.1:8765`. The agent is intended for l
 
 ## Backup scope
 
-The backup script archives the SysGuard project directory and excludes `backups/` and `.git/`. This avoids recursive backups and unnecessary repository history. It does not include the configured host-wide paths such as `/var/log` or `/var/www/html`; those paths are intentionally not part of the current backup scope.
+The backup script archives the SysGuard project directory. It excludes Git metadata, backup archives, logs, generated reports, caches, virtual environments, environment files, key/PEM files, and pairing credentials. It does not include `/var/log`, `/var/www/html`, databases, or other host-wide application data. These exclusions prevent recursive archives and avoid collecting private runtime data or unrelated host data.
 
-## CI workflow
+## CI and Pages workflows
 
-`.github/workflows/ci.yml` runs on pushes, pull requests, and manual dispatch. It validates shell syntax, Python syntax, dashboard JavaScript syntax, selected regression tests, and required files. CI is source validation; it does not install SysGuard on a production host or prove every systemd/cron integration works on every distribution.
+`.github/workflows/ci.yml` runs on pushes, pull requests, and manual dispatch. It validates shell syntax, Python syntax, dashboard JavaScript syntax, selected regression tests, and required files.
+
+`.github/workflows/deploy-pages.yml` runs after successful CI and publishes only the allowlisted public demo files from `dashboard/web` to GitHub Pages. The published site uses a sanitized static status snapshot and is not connected to a live Linux agent. CI validates source changes; Pages deployment publishes the public demonstration. Neither workflow proves every systemd/cron integration works on every Linux distribution.
 
 ## WSL2 operating notes
 

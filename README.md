@@ -29,7 +29,7 @@
 
 ## Architecture: local-first
 
-The operational dashboard runs on the Linux machine where SysGuard is installed. The default address is `http://127.0.0.1:8765` and the agent is configured to bind to loopback. GitHub hosts the source, documentation, issues, and CI results; it does not host or operate the live dashboard.
+The operational dashboard runs on the Linux machine where SysGuard is installed. The default address is `http://127.0.0.1:8765` and the agent binds to loopback. GitHub hosts the source, documentation, and CI results. GitHub Pages also publishes a **static, read-only demonstration** of the dashboard using a sanitized public status snapshot. It does not host the live Linux agent or provide access to a user's private system metrics or operations.
 
 ```mermaid
 flowchart TD
@@ -46,11 +46,21 @@ flowchart TD
     K --> L[Browser Dashboard]
     M[GitHub Push / Pull Request] --> N[GitHub Actions CI]
     N --> O[Bash / Python / JS / Regression Checks]
+    M --> P[GitHub Pages Deployment]
+    P --> Q[Sanitized Static Demo]
 ```
 
 ## Project scope
 
 SysGuard is intentionally focused on Linux host monitoring and routine operations: CPU, memory and disk visibility, configured systemd service checks/recovery through the CLI, project backups, health reports, and a locally authenticated dashboard. It is not intended to become an all-purpose infrastructure platform. The dashboard provides a clear configuration and usage area, side-by-side monitoring action/output, storage usage details, and local API diagnostics.
+
+## Public dashboard demonstration
+
+**[Open the SysGuard public demo](https://nikhilyede.github.io/sysguard/)**
+
+The public website demonstrates the dashboard interface with sanitized sample status data. It is not connected to your Linux machine and cannot run monitoring, restart services, create backups, or access private reports.
+
+For live monitoring and authenticated operations, install SysGuard and pair a browser with your own local Linux agent.
 
 ## Quick installation
 
@@ -102,9 +112,9 @@ Thresholds are percentages. `SERVICES` contains systemd unit names that SysGuard
 
 ## Backup scope
 
-The current backup operation archives the **SysGuard project directory**. It excludes the backup directory and Git metadata to prevent recursive archives and unnecessary repository history. It does not back up `/var/log`, `/var/www/html`, databases, or other host-wide application data. This is deliberate: host-wide backup policy needs explicit scope, permissions, storage, and restore planning.
+The current backup operation archives the **SysGuard project directory**. It excludes Git metadata, backup archives, logs, generated reports, caches, virtual environments, environment files, key/PEM files, and pairing credentials. It does not back up `/var/log`, `/var/www/html`, databases, or other host-wide application data. This is deliberate: host-wide backup policy needs explicit scope, permissions, storage, and restore planning.
 
-## GitHub Actions CI
+## GitHub Actions CI and GitHub Pages
 
 The workflow at `.github/workflows/ci.yml` runs on pushes, pull requests, and manual dispatch. It checks:
 
@@ -115,6 +125,8 @@ The workflow at `.github/workflows/ci.yml` runs on pushes, pull requests, and ma
 - Presence of core installation, documentation, and application files.
 
 A green CI run means these automated checks passed; it is not a substitute for testing installation and service behavior on a real Linux host.
+
+The separate `.github/workflows/deploy-pages.yml` workflow runs after successful CI on pushes to main and publishes only the allowlisted public demo files to GitHub Pages. This publishes the sanitized, static, read-only public demonstration; it does not connect to the local Linux agent.
 
 ## Technology stack
 
@@ -129,13 +141,15 @@ A green CI run means these automated checks passed; it is not a substitute for t
 | Logrotate | Log rotation |
 | Tar / Gzip | Backup archive creation |
 | HTML / CSS / JavaScript | Local dashboard |
-| Git / GitHub Actions | Version control and CI validation |
+| Git / GitHub Actions | Version control, CI validation, and GitHub Pages deployment |
 
 ## Repository layout
 
 ```text
 sysguard/
-├── .github/workflows/ci.yml
+├── .github/workflows/
+│   ├── ci.yml
+│   └── deploy-pages.yml
 ├── config/sysguard.conf
 ├── dashboard/
 │   ├── agent/
@@ -150,6 +164,8 @@ sysguard/
 │   ├── health-report.sh
 │   └── sysguard.sh
 ├── tests/test_sysguard.py
+├── CHANGELOG.md
+├── LICENSE
 ├── sysguard
 ├── install.sh
 └── README.md
@@ -164,6 +180,10 @@ SysGuard is developed for Linux. Under WSL2, enable systemd and keep the distrib
 - [Installation and onboarding](docs/installation.md)
 - [Architecture and security model](docs/architecture.md)
 - [Dashboard and API details](dashboard/README.md)
+
+## License
+
+SysGuard is distributed under the [MIT License](LICENSE).
 
 ## Author
 

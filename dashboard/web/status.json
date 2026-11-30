@@ -1,11 +1,11 @@
 {
-  "timestamp": "2026-11-30T07:50:25.336253+00:00",
+  "timestamp": "2026-11-30T08:01:17.662616+00:00",
   "project_version": "2.0.0",
   "hostname": "SysGuard demo host",
   "operating_system": "Linux",
   "metrics": {
-    "cpu": 0.5,
-    "memory": 45.8,
+    "cpu": 0.9,
+    "memory": 46.0,
     "disk": {
       "mount": "root filesystem",
       "used_percent": 1.0
@@ -24,6 +24,6 @@
   "logs": [],
   "warnings": [],
   "public_snapshot": true,
-  "snapshot_generated_at": "2026-11-30T07:50:25.846155+00:00",
+  "snapshot_generated_at": "2026-11-30T08:01:18.124752+00:00",
   "snapshot_note": "Read-only aggregate demo. Live Linux operations require pairing with the authenticated local agent."
 }
