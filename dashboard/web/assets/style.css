@@ -146,3 +146,62 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;margin
 @media(max-width:850px){.grid.four{grid-template-columns:repeat(2,minmax(0,1fr))}.grid.three{grid-template-columns:repeat(2,minmax(0,1fr))}.flow div{padding:10px;gap:8px}}
 @media(max-width:600px){.wrap{padding:16px 15px 40px}.topbar{align-items:flex-start;margin-bottom:32px}.top-actions{justify-content:flex-end}.connection{width:100%;justify-content:flex-end}.hero h1{font-size:2.8rem}.tabs{margin-left:-15px;margin-right:-15px;padding-left:15px;padding-right:15px}.section-heading{align-items:flex-start;flex-direction:column;gap:9px}.grid.two,.grid.three,.grid.four{grid-template-columns:1fr}.flow{display:grid;grid-template-columns:1fr 1fr}.flow>i{display:none}.command-list{grid-template-columns:1fr}.config-fields{grid-template-columns:1fr 1fr}.page-status{gap:9px}.brand{font-size:.85rem}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+/* Navigation refinement: stronger, clearer dashboard tabs */
+.tabs {
+  gap: 9px;
+  padding-top: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tabs button {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 11px 17px;
+  border: 1px solid var(--line);
+  border-bottom: 3px solid transparent;
+  border-radius: 9px 9px 5px 5px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: .9rem;
+  font-weight: 800;
+  letter-spacing: .005em;
+  transition: background .18s, border-color .18s, color .18s;
+}
+
+.tabs button:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.tabs button[aria-selected="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+  border-bottom-color: var(--accent);
+  box-shadow: 0 3px 14px var(--accent-soft);
+}
+
+.tabs button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+@media(max-width:600px) {
+  .tabs {
+    gap: 7px;
+    padding-top: 10px;
+    padding-bottom: 9px;
+    scroll-snap-type: x proximity;
+  }
+
+  .tabs button {
+    min-height: 43px;
+    padding: 10px 14px;
+    font-size: .86rem;
+    font-weight: 800;
+    scroll-snap-align: start;
+  }
+}
