@@ -155,6 +155,20 @@
     </div>
 
     <article class="card section-card">
+      <div class="card-heading">
+        <div><h3>Alert management</h3><p>Live threshold violations and monitored service failures</p></div>
+        <span id="alert-count" class="status-pill good">0 ACTIVE</span>
+      </div>
+      <h3>Active alerts</h3>
+      <div id="alert-active" class="result-list"><div class="empty">Waiting for Health Check data.</div></div>
+      <div class="card-heading" style="margin-top:20px">
+        <div><h3>Recent alert history</h3><p>Alert and recovery events recorded on this Linux host</p></div>
+      </div>
+      <div id="alert-history" class="result-list"><div class="empty">No alert events recorded yet.</div></div>
+      <p class="note">Alert history is stored locally in logs/alerts.jsonl. Thresholds are read from config/sysguard.conf.</p>
+    </article>
+
+    <article class="card section-card">
       <div class="card-heading"><div><h3>Monitoring logs</h3><p>Latest available SysGuard log entries</p></div>
         <button class="text-button" id="load-logs">Load logs ↻</button></div>
       <pre id="monitor-logs" class="log-output">Logs have not been loaded.</pre>

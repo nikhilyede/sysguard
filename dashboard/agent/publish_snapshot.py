@@ -40,8 +40,15 @@ def sanitize_public_snapshot(source):
             "filesystems": [],
             "uptime_seconds": None,
         },
-        "thresholds": {"cpu": 80, "memory": 80, "disk": 80},
+        "thresholds": {
+            key: int(source.get("thresholds", {}).get(key, 80))
+            if isinstance(source.get("thresholds", {}).get(key, 80), (int, float))
+            and 1 <= source.get("thresholds", {}).get(key, 80) <= 100
+            else 80
+            for key in ("cpu", "memory", "disk")
+        },
         "services": [], "backups": [], "reports": [], "logs": [], "warnings": [],
+        "alerts": {"active": [], "history": [], "active_count": 0},
         "public_snapshot": True,
         "snapshot_generated_at": datetime.now(timezone.utc).isoformat(),
         "snapshot_note": "Read-only aggregate demo. Live Linux operations require pairing with the authenticated local agent.",

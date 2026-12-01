@@ -212,6 +212,63 @@
     target.append(table);
   }
 
+  function renderAlerts(alerts) {
+    const activeTarget=$("alert-active");
+    const historyTarget=$("alert-history");
+    if(!activeTarget || !historyTarget) return;
+
+    const active=Array.isArray(alerts?.active)?alerts.active:[];
+    const history=Array.isArray(alerts?.history)?alerts.history:[];
+    const count=Number(alerts?.active_count??active.length);
+    const badge=$("alert-count");
+    if(badge) {
+      badge.textContent=`${count} ACTIVE`;
+      badge.className=`status-pill ${count?"bad":"good"}`;
+    }
+
+    const makeRow=(item,recovered=false)=>{
+      const row=document.createElement("div");
+      row.className="result-row";
+      const info=document.createElement("div");
+      const name=document.createElement("div");
+      name.className="result-name";
+      name.textContent=item.component||"System";
+      const detail=document.createElement("small");
+      const value=typeof item.value==="number"?`${item.value}%`:String(item.value??"—");
+      const threshold=item.threshold===null||item.threshold===undefined
+        ? "":` · Threshold ${item.threshold}%`;
+      detail.textContent=`${stamp(item.timestamp||item.started_at)} · ${value}${threshold}`;
+      info.append(name,detail);
+      const pill=document.createElement("span");
+      pill.className=`status-pill ${recovered?"good":"bad"}`;
+      pill.textContent=recovered?(item.event||"RECOVERED"):(item.event||"ALERT");
+      row.append(info,pill);
+      return row;
+    };
+
+    activeTarget.replaceChildren();
+    if(!active.length) {
+      const empty=document.createElement("div");
+      empty.className="empty";
+      empty.textContent="No active alerts. All monitored thresholds and services are healthy.";
+      activeTarget.append(empty);
+    } else {
+      active.forEach(item=>activeTarget.append(makeRow(item,false)));
+    }
+
+    historyTarget.replaceChildren();
+    if(!history.length) {
+      const empty=document.createElement("div");
+      empty.className="empty";
+      empty.textContent="No alert events recorded yet.";
+      historyTarget.append(empty);
+    } else {
+      history.forEach(item=>historyTarget.append(
+        makeRow(item,item.status==="RECOVERED"||item.event==="RECOVERED")
+      ));
+    }
+  }
+
   function renderOverview(data) {
     state.current.overview=data;
     const m=data.metrics||data;
@@ -238,6 +295,7 @@
     renderServices(data.services||[],"overview-services");
     renderFilesystems(m.filesystems||[],"overview-filesystems");
     setSource("overview-source",state.connected?"LIVE AGENT":"PUBLISHED SNAPSHOT");
+    renderAlerts(data.alerts||{});
   }
 
   function renderResources(data) {

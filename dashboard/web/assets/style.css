@@ -252,3 +252,7 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;margin
     max-height: 300px;
   }
 }
+
+/* SysGuard alert history */
+#alert-active,#alert-history{display:flex;flex-direction:column;gap:8px}
+#alert-count{white-space:nowrap}

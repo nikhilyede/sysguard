@@ -91,6 +91,31 @@ SERVICES=("ssh" "nginx")
 
 Only add service names that exist on the target Linux system and that you intend SysGuard to monitor.
 
+## Local alert management
+
+The dashboard's Overview includes an Alert Management panel. It displays
+currently active threshold violations and monitored service failures, along
+with recent alert and recovery events.
+
+CPU, memory, and disk alerts use the thresholds configured in
+`config/sysguard.conf`. Changing a threshold through the dashboard configuration
+updates subsequent health checks. Services are evaluated using the configured
+`SERVICES` list.
+
+SysGuard records state transitions rather than writing a new event on every
+health check. When a condition clears, a `RECOVERED` event is recorded. If a
+service is removed from the monitoring configuration, its previous alert is
+closed with a `MONITORING_REMOVED` event.
+
+Local alert history is stored in `logs/alerts.jsonl`. When the active file
+reaches 1 MiB, it is rotated. Three archived log files are retained. The
+agent also maintains a private state file so active alerts survive agent
+restarts. Alert files use restrictive permissions.
+
+Alerts are local to the Linux host. SysGuard does not send email, messaging,
+or other external notifications. The GitHub Pages dashboard is a sanitized
+static demonstration and never receives local alert history or active alerts.
+
 ## 7. Schedule backups with cron
 
 Create or edit the user's crontab:

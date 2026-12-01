@@ -56,6 +56,12 @@ ALLOWED_ORIGINS = {
 BACKUP_DIR = Path(os.environ.get("SYSGUARD_BACKUP_DIR", PROJECT_DIR / "backups"))
 REPORT_DIR = Path(os.environ.get("SYSGUARD_REPORT_DIR", PROJECT_DIR / "reports"))
 LOG_FILE = Path(os.environ.get("SYSGUARD_LOG_FILE", PROJECT_DIR / "logs" / "sysguard.log"))
+ALERT_LOG_FILE = PROJECT_DIR / "logs" / "alerts.jsonl"
+ALERT_STATE_FILE = PROJECT_DIR / "logs" / ".alert-state.json"
+ALERT_LOCK_FILE = PROJECT_DIR / "logs" / ".alert-state.lock"
+ALERT_LOG_MAX_BYTES = 1024 * 1024
+ALERT_LOG_ROTATIONS = 3
+
 app = Flask(__name__, static_folder=None)
 app.secret_key = SESSION_SECRET or None
 app.config.update(
@@ -447,11 +453,191 @@ def collect_resources():
     }
 
 
+
+def _rotate_alert_log():
+    """Keep exactly ALERT_LOG_ROTATIONS archived JSONL alert logs."""
+    if not ALERT_LOG_FILE.exists():
+        return
+    if ALERT_LOG_FILE.stat().st_size < ALERT_LOG_MAX_BYTES:
+        return
+
+    for index in range(ALERT_LOG_ROTATIONS, 1, -1):
+        source = ALERT_LOG_FILE.with_name(
+            f"{ALERT_LOG_FILE.name}.{index - 1}"
+        )
+        target = ALERT_LOG_FILE.with_name(
+            f"{ALERT_LOG_FILE.name}.{index}"
+        )
+        if source.exists():
+            source.replace(target)
+
+    ALERT_LOG_FILE.replace(
+        ALERT_LOG_FILE.with_name(f"{ALERT_LOG_FILE.name}.1")
+    )
+
+
+def _read_alert_history(limit=25):
+    entries = []
+    for index in range(ALERT_LOG_ROTATIONS, 0, -1):
+        path = ALERT_LOG_FILE.with_name(f"{ALERT_LOG_FILE.name}.{index}")
+        if path.is_file():
+            try:
+                entries.extend(
+                    json.loads(line)
+                    for line in path.read_text(errors="replace").splitlines()
+                    if line.strip()
+                )
+            except (OSError, ValueError):
+                pass
+    if ALERT_LOG_FILE.is_file():
+        try:
+            entries.extend(
+                json.loads(line)
+                for line in ALERT_LOG_FILE.read_text(errors="replace").splitlines()
+                if line.strip()
+            )
+        except (OSError, ValueError):
+            pass
+    return entries[-limit:][::-1]
+
+
+def evaluate_alerts(resources, config, services):
+    """Record only alert/recovery transitions; thresholds always come from config."""
+    ALERT_LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+
+    conditions = {}
+    for key, label in (("cpu", "CPU"), ("memory", "Memory")):
+        value = resources.get(key)
+        threshold = config.get(key)
+        if isinstance(value, (int, float)) and isinstance(threshold, (int, float)):
+            conditions[key] = {
+                "component": label,
+                "value": round(float(value), 1),
+                "threshold": threshold,
+                "triggered": value >= threshold,
+            }
+
+    disk = resources.get("disk") or {}
+    disk_value = disk.get("used_percent") if isinstance(disk, dict) else None
+    disk_threshold = config.get("disk")
+    if isinstance(disk_value, (int, float)) and isinstance(disk_threshold, (int, float)):
+        conditions["disk"] = {
+            "component": "Root disk",
+            "value": round(float(disk_value), 1),
+            "threshold": disk_threshold,
+            "triggered": disk_value >= disk_threshold,
+        }
+
+    for service in services:
+        name = str(service.get("name") or service.get("service") or "unknown")
+        state = str(service.get("state") or service.get("status") or "unknown").lower()
+        key = f"service:{name}"
+        conditions[key] = {
+            "component": f"Service: {name}",
+            "value": state,
+            "threshold": None,
+            "triggered": state != "active",
+        }
+
+    with ALERT_LOCK_FILE.open("a+") as lock:
+        os.chmod(ALERT_LOCK_FILE, 0o600)
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+
+        try:
+            state = json.loads(ALERT_STATE_FILE.read_text()) if ALERT_STATE_FILE.is_file() else {}
+        except (OSError, ValueError):
+            state = {}
+
+        active = state.get("active", {})
+        if not isinstance(active, dict):
+            active = {}
+
+        events = []
+        now = utc_now()
+
+        for key, condition in conditions.items():
+            previous = active.get(key)
+            if condition["triggered"]:
+                current = {
+                    **condition,
+                    "key": key,
+                    "started_at": previous.get("started_at", now) if previous else now,
+                    "last_seen": now,
+                }
+                active[key] = current
+                if previous is None:
+                    events.append({
+                        "timestamp": now,
+                        "event": "ALERT",
+                        "status": "ACTIVE",
+                        **condition,
+                    })
+            elif previous is not None:
+                events.append({
+                    "timestamp": now,
+                    "event": "RECOVERED",
+                    "status": "RECOVERED",
+                    "component": previous.get("component", key),
+                    "value": condition["value"],
+                    "threshold": condition["threshold"],
+                })
+                active.pop(key, None)
+
+        # A service removed from SERVICES is no longer monitored.
+        for key in list(active):
+            if key.startswith("service:") and key not in conditions:
+                previous = active.pop(key)
+                events.append({
+                    "timestamp": now,
+                    "event": "MONITORING_REMOVED",
+                    "status": "CLOSED",
+                    "component": previous.get("component", key),
+                    "value": previous.get("value"),
+                    "threshold": previous.get("threshold"),
+                })
+
+        if events:
+            _rotate_alert_log()
+            fd = os.open(ALERT_LOG_FILE, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+            try:
+                os.fchmod(fd, 0o600)
+                with os.fdopen(fd, "a", encoding="utf-8") as handle:
+                    for event in events:
+                        handle.write(json.dumps(event, separators=(",", ":")) + "\n")
+            except Exception:
+                raise
+
+        fd, temporary_name = tempfile.mkstemp(
+            prefix=".alert-state-", dir=ALERT_STATE_FILE.parent
+        )
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump({"active": active}, handle)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary_name, ALERT_STATE_FILE)
+        finally:
+            if os.path.exists(temporary_name):
+                os.unlink(temporary_name)
+
+        history = _read_alert_history(25)
+        active_items = sorted(active.values(), key=lambda item: item.get("started_at", ""))
+
+        return {
+            "active": active_items,
+            "history": history,
+            "active_count": len(active_items),
+            "log_file": "logs/alerts.jsonl",
+        }
+
+
 def collect_status():
     resources = collect_resources()
     config = read_config()
     services = [service_status(name) for name in config["services"]]
     warnings = []
+    alerts = evaluate_alerts(resources, config, services)
 
     for key, label in [
         ("cpu", "CPU"),
@@ -503,6 +689,7 @@ def collect_status():
         "backups": list_files(BACKUP_DIR, ["sysguard_backup_"]),
         "reports": list_files(REPORT_DIR, ["health_report_"]),
         "logs": tail_logs(),
+        "alerts": alerts,
         "warnings": warnings,
         "project_version": config["version"],
     }

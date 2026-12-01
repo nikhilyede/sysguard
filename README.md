@@ -112,6 +112,25 @@ SERVICES=("ssh" "nginx")
 
 Thresholds are percentages. `SERVICES` contains systemd unit names that SysGuard checks and may attempt to recover.
 
+### Local alert management
+
+The authenticated local dashboard displays active alerts and recent alert history.
+The existing Health Check evaluates CPU, memory, and root-disk usage against the
+configured thresholds and monitors the services listed in `SERVICES`.
+
+SysGuard records an event when a condition first becomes unhealthy and records
+a recovery event when it returns to a healthy state. Repeated checks do not
+create duplicate events while the same condition remains active.
+
+Alert history is stored locally in `logs/alerts.jsonl`. The agent retains up
+to three rotated archives, each created when the active log reaches 1 MiB.
+Alert state and log files use restrictive permissions. No email, messaging,
+or external notification service is used.
+
+The GitHub Pages demonstration deliberately publishes empty alert data. Private
+active alerts, alert history, and Linux host details remain on the local machine.
+
+
 ## Backup scope
 
 The current backup operation archives the **SysGuard project directory**. It excludes Git metadata, backup archives, logs, generated reports, caches, virtual environments, environment files, key/PEM files, and pairing credentials. It does not back up `/var/log`, `/var/www/html`, databases, or other host-wide application data. This is deliberate: host-wide backup policy needs explicit scope, permissions, storage, and restore planning.
