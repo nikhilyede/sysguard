@@ -209,6 +209,12 @@ The screenshots below show the SysGuard dashboard, monitoring workflow, backup m
       <p align="center"><strong>8. API diagnostics</strong></p>
     </td>
   </tr>
+  <tr>
+    <td colspan="2">
+      <img src="SysGuard-Screenshots/09-alert-management.png" alt="SysGuard local alert management and recovery history" width="100%">
+      <p align="center"><strong>9. Local alert management and recovery history</strong></p>
+    </td>
+  </tr>
 </table>
 
 ## Repository layout
